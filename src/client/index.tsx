@@ -9,8 +9,10 @@
  * persist in the profile's settings document and take effect immediately: the
  * host provider re-applies the namespace on every commit.
  *
- * Runtime services (Cordis `inject`): `slots`, `locale`, `settingsScope`. The
- * report is fetched from the host's exact `/api` route with the page's own
+ * Required services (Cordis `inject`): `slots`, `locale`. `settingsScope` is
+ * optional: dsh 0.2.x no longer provides it, and a required service that never
+ * appears keeps the whole desktop app from starting. Without it the plugin
+ * activates and registers no card. The report is fetched from the host's exact `/api` route with the page's own
  * credentials. Bundled as a lazy-CJS factory for the dsh client module system.
  *
  * @module dsh-skills-anywhere/client
@@ -40,6 +42,7 @@ interface SettingsScope<T> {
 }
 
 interface ClientContext {
+  inject(deps: string[], callback: (ctx: SettingsContext) => void): void
   effect(callback: () => () => void, label?: string): void
   slots: {
     inject(name: string, callback: () => () => void): void
@@ -48,17 +51,25 @@ interface ClientContext {
   locale: {
     register(ns: string, dicts: Record<string, Record<string, string>>): () => void
   }
+}
+
+/** The context inside `ctx.inject`, once the settings scope service exists. */
+interface SettingsContext extends ClientContext {
   settingsScope: {
     bind<T>(spec: { namespace: string }): SettingsScope<T>
   }
 }
 
 /** Client services the bundle needs before `apply` runs. */
-export const inject = ['slots', 'locale', 'settingsScope']
+export const inject = ['slots', 'locale']
 
-/** Register the dictionaries and the settings card. */
+/** Register the dictionaries, then the settings card where the host supports it. */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(LOCALE_NS, { en, zh }), 'skills-anywhere: dictionaries')
+  ctx.inject(['slots', 'locale', 'settingsScope'], registerCard)
+}
+
+function registerCard(ctx: SettingsContext): void {
   const scope = ctx.settingsScope.bind<CatalogSettings>({ namespace: SETTINGS_NAMESPACE })
   const face: CardFace = {
     scope,

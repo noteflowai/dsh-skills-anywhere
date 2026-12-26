@@ -27,12 +27,12 @@ const report: ReportView = {
 }
 
 describe('client plugin', () => {
-  it('declares the client services it needs and registers one settings card keyed by the namespace', () => {
-    expect(inject).toEqual(['slots', 'locale', 'settingsScope'])
+  function hostWith(hasSettingsScope: boolean) {
     const registered: { name: string; key: string; locale?: string; face?: Record<string, unknown> }[] = []
     const dictionaries: string[] = []
     const effects: (() => void)[] = []
-    const ctx = {
+    const waited: string[][] = []
+    const base = {
       effect: (callback: () => () => void) => { effects.push(callback()) },
       slots: {
         inject: (_name: string, callback: () => () => void) => { effects.push(callback()) },
@@ -42,9 +42,31 @@ describe('client plugin', () => {
         },
       },
       locale: { register: (ns: string) => { dictionaries.push(ns); return () => {} } },
-      settingsScope: { bind: (spec: { namespace: string }) => { expect(spec.namespace).toBe(SETTINGS_NAMESPACE); return scopeWith('ready') } },
     }
-    apply(ctx as unknown as Parameters<typeof apply>[0])
+    const settingsScope = { bind: (spec: { namespace: string }) => { expect(spec.namespace).toBe(SETTINGS_NAMESPACE); return scopeWith('ready') } }
+    const ctx = {
+      ...base,
+      // Like Cordis: the callback runs only once every named service exists.
+      inject: (deps: string[], callback: (child: unknown) => void) => {
+        waited.push(deps)
+        if (hasSettingsScope) callback({ ...base, settingsScope })
+      },
+    }
+    return { ctx: ctx as unknown as Parameters<typeof apply>[0], registered, dictionaries, waited }
+  }
+
+  it('activates without the settings scope service, so a host that lacks it can still start', () => {
+    expect(inject).toEqual(['slots', 'locale'])
+    const { ctx, registered, dictionaries, waited } = hostWith(false)
+    expect(() => apply(ctx)).not.toThrow()
+    expect(waited).toEqual([['slots', 'locale', 'settingsScope']])
+    expect(dictionaries).toEqual(['skills-anywhere'])
+    expect(registered).toHaveLength(0)
+  })
+
+  it('registers one settings card keyed by the namespace when the settings scope exists', () => {
+    const { ctx, registered, dictionaries } = hostWith(true)
+    apply(ctx)
     expect(dictionaries).toEqual(['skills-anywhere'])
     expect(registered).toHaveLength(1)
     expect(registered[0]).toMatchObject({ name: 'settings.plugin.item', key: SETTINGS_NAMESPACE, locale: 'skills-anywhere' })
