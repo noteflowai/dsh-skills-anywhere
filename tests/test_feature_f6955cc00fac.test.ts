@@ -142,7 +142,7 @@ function pinned(f: Fixture): Promise<Outcome> {
 
 async function expectDelivered(f: Fixture): Promise<void> {
   const result = await pinned(f)
-  expect(result.isError).toBe(false)
+  expect(result.isError, result.text + " || " + f.warnings.join(" | ")).toBe(false)
   expect(result.text).toContain(BODY)
   const receipt = result.structured?.receipt as Record<string, unknown> | undefined
   expect(receipt).toBeDefined()
