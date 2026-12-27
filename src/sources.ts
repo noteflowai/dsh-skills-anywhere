@@ -292,7 +292,7 @@ export function gitFailure(error: unknown): string {
 
 /** Drop the user part of every URL (it can be a credential) and any control characters. */
 function printable(text: string): string {
-  return text.replace(/\/\/[^/\s'"]*@/g, '//***@').replace(/[\u0000-\u001f\u007f]/g, ' ')
+  return text.replace(/\/\/[^/\s'"]*@/g, '//***@').replace(/\p{Cc}/gu, ' ')
 }
 
 async function defaultBranch(git: (args: readonly string[], cwd?: string) => Promise<string>, dir: string): Promise<string> {
