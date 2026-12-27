@@ -210,6 +210,14 @@ export function resetGitProbe(): void {
   gitAvailable = undefined
 }
 
+/**
+ * Stored in a new cache so it holds the committed bytes: Git for Windows defaults
+ * to `core.autocrlf=true`, and a CRLF copy no longer matches the pinned commit.
+ * Set only at clone time. Applying it to a cache already checked out with CRLF
+ * would make Git see local changes and refuse every later update.
+ */
+const COMMITTED_BYTES = [['core.autocrlf', 'false'], ['core.eol', 'lf']] as const
+
 /** Clone or update one source into its cache directory. */
 export async function syncSource(source: ResolvedSource, options: SyncOptions = {}): Promise<SyncResult> {
   if (!(await hasGit())) {
@@ -239,11 +247,13 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
       if (source.ref !== undefined && SHA_LIKE.test(source.ref)) {
         await mkdir(staging, { recursive: true })
         await git(['init', '-q'], staging)
+        for (const [key, value] of COMMITTED_BYTES) await git(['config', key, value], staging)
         await git(['remote', 'add', 'origin', source.url], staging)
         await git(['fetch', '-q', '--depth', '1', 'origin', source.ref], staging)
         await git(['checkout', '-q', 'FETCH_HEAD'], staging)
       } else {
         const args = ['clone', '-q', '--depth', '1', '--single-branch']
+        for (const [key, value] of COMMITTED_BYTES) args.push('-c', `${key}=${value}`)
         if (source.ref !== undefined) args.push('--branch', source.ref)
         args.push(source.url, staging)
         await git(args)

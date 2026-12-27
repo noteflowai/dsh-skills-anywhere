@@ -37,7 +37,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   // A commit can start background maintenance that removes loose objects while
   // syncSource's local clone copies them. Keep synthetic repositories stable;
   // product sync and all clean-directory checks still run unchanged.
-  const { stdout } = await run('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], { cwd, env: gitEnv(), maxBuffer: 16 * 1024 * 1024 })
+  const { stdout } = await run('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=main', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], { cwd, env: gitEnv(), maxBuffer: 16 * 1024 * 1024 })
   return String(stdout).trim()
 }
 
