@@ -387,11 +387,16 @@ args = ["-y", "dsh-skills-anywhere", "mcp"]
 
 ## 在 dsh web 界面里浏览和开关技能
 
-在 `dsh web` 中打开 **设置 → 插件 → 插件配置**，**Skills Anywhere** 卡片会列出提供器找到的全部技能，按所在位置分组（Agent 目录、Claude Code 插件、git 源），并标出目录状态——*已列出*给模型、*未列出*（被预算或你挡在目录外）或*作者禁用*——以及重名时被改成的名字。每一行提供 **置顶**（始终列出）、**隐藏**（不进模型目录，但 `/名称` 和 `find_skills` 仍可达）和 **排除**（从提供器中彻底去掉）；目录预算可以就地修改，筛选框按名称、描述和来源搜索。
+在 dsh 0.3 的 `dsh web` 中打开 **插件 → dsh-skills-anywhere**，卡片位于插件自己的页面上，在说明和组件行之间；dsh 0.1.x 中它在 **设置 → 插件 → 插件配置**。**Skills Anywhere** 卡片会列出提供器找到的全部技能，按所在位置分组（Agent 目录、Claude Code 插件、git 源），并标出目录状态——*已列出*给模型、*未列出*（被预算或你挡在目录外）或*作者禁用*——以及重名时被改成的名字。每一行提供 **置顶**（始终列出）、**隐藏**（不进模型目录，但 `/名称` 和 `find_skills` 仍可达）和 **排除**（从提供器中彻底去掉）；目录预算可以就地修改，筛选框按名称、描述和来源搜索。
 
 <p align="center"><img src="docs/web-card.png" alt="dsh web 设置中的 Skills Anywhere 卡片：技能按来源分组，标出已列出 / 未列出 / 作者禁用状态与改名，并提供置顶、隐藏、排除操作" width="720"></p>
 
-修改会作为 `skills-anywhere` 命名空间写入 profile 的 dsh 设置文档，叠加在 `cordis.patch.yml` 的 `catalog` 和 `excludeSkills` 之上，模型目录立即跟随变化：无需重启，无需手改文件。卡片只在挂载了 dsh 设置服务和 web 服务器的 profile 中出现（自带的 `web` profile 满足）；其他场合提供器的行为与组合配置完全一致。
+修改立即生效：无需重启，无需手改文件。保存位置取决于 dsh 版本：
+
+- **dsh 0.3**（在 0.3.0-rc.5 上试过）：`catalog` 和 `excludeSkills` 是 `skills-anywhere` 这一行的 `.volatile()` 字段。卡片通过 dsh 的配置表单保存，写入该行在 profile 的 `cordis.patch.yml` 中的 `config`（若 home 补丁覆盖了该行，则写入 home 补丁）。Loader 就地应用变更，提供器重新列出技能。下方截图是 dsh 0.1.x 的卡片；0.3 上卡片相同，只是位于插件页面。
+- **dsh 0.1.x**：修改作为 `skills-anywhere` 命名空间写入 profile 的 dsh 设置文档，叠加在 `cordis.patch.yml` 的 `catalog` 和 `excludeSkills` 之上。这条路径依赖 dsh 0.2 已移除的 `settingsScope` 客户端服务和 `ctx.settings.installSection`。
+
+卡片只在挂载了 dsh 设置服务和 web 服务器的 profile 中出现（自带的 `web` profile 满足）；其他场合提供器的行为与组合配置完全一致。该行的其他字段（`agents`、`sources`、`ranks` 等）不能在卡片里改，请改 `cordis.patch.yml`，改后插件会重启。
 
 ## 配置
 

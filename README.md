@@ -443,11 +443,16 @@ the `McpServer` and provider; see the
 
 ## Browse and toggle skills in the dsh web UI
 
-In `dsh web`, open **Settings → Plugins → Plugin configuration**. The **Skills Anywhere** card lists every skill the provider found, grouped by where it lives (agent directories, Claude Code plugins, git sources), with its catalog state — *listed* for the model, *not listed* (kept out by the budget or by you) or *author disabled* — and the name it was renamed to when it collided. Each row offers **Pin** (always listed), **Hide** (out of the model catalog, still `/name`- and `find_skills`-reachable) and **Exclude** (dropped from the provider); the catalog budget is editable in place, and a filter box searches names, descriptions and origins.
+In `dsh web` 0.3, open **Plugins → dsh-skills-anywhere**; the card sits on the plugin's own page, between its description and its rows. In dsh 0.1.x it is at **Settings → Plugins → Plugin configuration**. The **Skills Anywhere** card lists every skill the provider found, grouped by where it lives (agent directories, Claude Code plugins, git sources), with its catalog state — *listed* for the model, *not listed* (kept out by the budget or by you) or *author disabled* — and the name it was renamed to when it collided. Each row offers **Pin** (always listed), **Hide** (out of the model catalog, still `/name`- and `find_skills`-reachable) and **Exclude** (dropped from the provider); the catalog budget is editable in place, and a filter box searches names, descriptions and origins.
 
 <p align="center"><img src="docs/web-card.png" alt="The Skills Anywhere card in dsh web settings: skills grouped by origin with listed / not listed / author disabled states, renames, and Pin, Hide, Exclude actions" width="720"></p>
 
-Edits are written to the profile's dsh settings document as the `skills-anywhere` namespace, layered over `catalog` and `excludeSkills` from `cordis.patch.yml`, and the model catalog follows immediately: no restart, no file editing. The card only appears in profiles that mount dsh's settings service and web server (the shipped `web` profile does); everywhere else the provider behaves exactly as composed.
+Edits take effect immediately: no restart, no file editing. Where they are stored depends on the dsh release:
+
+- **dsh 0.3** (tried on 0.3.0-rc.5): `catalog` and `excludeSkills` are `.volatile()` fields of the `skills-anywhere` row. The card saves them through dsh's configuration forms, which write them into that row's `config` in the profile's `cordis.patch.yml` (or into the home patch when that overrides the row). The Loader applies the change in place and the provider re-lists. The screenshot below shows the card in dsh 0.1.x; on 0.3 the card is the same, but it sits on the plugin's page.
+- **dsh 0.1.x**: the edits are written to the profile's dsh settings document as the `skills-anywhere` namespace, layered over `catalog` and `excludeSkills` from `cordis.patch.yml`. This path needs dsh's `settingsScope` client service and `ctx.settings.installSection`, which dsh 0.2 removed.
+
+The card only appears in profiles that mount dsh's settings service and web server (the shipped `web` profile does); everywhere else the provider behaves exactly as composed. Other fields of the row (`agents`, `sources`, `ranks`, and so on) are not editable in the card; change them in `cordis.patch.yml`, which restarts the plugin.
 
 ## Configuration
 

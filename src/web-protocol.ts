@@ -70,3 +70,6 @@ export interface CatalogSettings {
   readonly catalog: { readonly limit: number; readonly pin: readonly string[]; readonly hide: readonly string[] }
   readonly excludeSkills: readonly string[]
 }
+
+/** npm name of this package: the key of its bundle page in the dsh 0.3 Plugins page (`plugins.bundle.config`). */
+export const PACKAGE_NAME = 'dsh-skills-anywhere'

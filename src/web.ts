@@ -22,7 +22,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import type { ResolvedConfig } from './config.ts'
+import { readLive, type Config, type ResolvedConfig } from './config.ts'
 import type { SkillsAnywhereProvider } from './provider.ts'
 import { REPORT_PATH, SETTINGS_NAMESPACE, type CatalogSettings, type ReportView } from './web-protocol.ts'
 
@@ -44,15 +44,39 @@ export function settingsEntry(config: ResolvedConfig): CatalogSettings {
   }
 }
 
+/**
+ * The runtime-editable settings a plugin config holds right now. On dsh 0.3
+ * the fields are volatile references the Loader updates in place, so reading
+ * this again after `loader/volatile-update` yields the saved values.
+ */
+export function liveSettings(config: Config): CatalogSettings {
+  const catalog = readLive(config.catalog)
+  return {
+    catalog: {
+      limit: Math.max(0, Math.floor(catalog?.limit ?? 50)),
+      pin: [...catalog?.pin ?? []],
+      hide: [...catalog?.hide ?? []],
+    },
+    excludeSkills: [...readLive(config.excludeSkills) ?? []],
+  }
+}
+
 // Minimal structural views of the two optional dsh services. Declared here so
 // the package needs no type-level dependency on their packages; the shapes are
 // the documented public surfaces of `ctx.settings` and `ctx.connection`.
 interface SettingsLike {
-  installSection<T>(owner: Context, ns: string, schema: Schema<T>, entry: T, hooks: {
+  /** dsh 0.1.x: runtime namespaces. Removed in dsh 0.2. */
+  installSection?<T>(owner: Context, ns: string, schema: Schema<T>, entry: T, hooks: {
     setSource(current: () => T): void
     onChange(): void
     validate?: (value: T) => void
   }): void
+  /** dsh 0.3: opt a plugin instance out of the generated settings page; the plugin ships its own. */
+  configure?(presentation: { auto?: boolean }, owner?: unknown): () => void
+}
+/** The Loader event that follows a saved change to a `.volatile()` config field (dsh 0.3). */
+interface VolatileEvents {
+  on(event: 'loader/volatile-update', listener: () => void): () => void
 }
 export type RpcResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: string; readonly message: string; readonly details: object } }
 interface ConnectionLike {
@@ -93,16 +117,39 @@ export async function handleReport(provider: SkillsAnywhereProvider | undefined,
 }
 
 /**
- * Attach the settings namespace and the report endpoint to `ctx`. `provider`
+ * Attach the runtime settings and the report endpoint to `ctx`. `provider`
  * is a getter because dsh constructs the provider lazily through
  * `ctx.skills.registerProvider`.
+ *
+ * Where the settings come from depends on the dsh release:
+ *
+ * - dsh 0.3 and later: `live` reads the plugin's own `.volatile()` config
+ *   fields. The Plugins page saves into the profile's `cordis.patch.yml`, the
+ *   Loader updates the references in place and emits `loader/volatile-update`,
+ *   and this function pushes the new values into the provider.
+ * - dsh 0.1.x: `ctx.settings.installSection` registers the `skills-anywhere`
+ *   namespace over the composition config; every commit calls `onChange`.
  */
-export function installWeb(ctx: Context, provider: () => SkillsAnywhereProvider | undefined, config: ResolvedConfig, log: WebLogger): void {
+export function installWeb(ctx: Context, provider: () => SkillsAnywhereProvider | undefined, config: ResolvedConfig, log: WebLogger, live?: () => CatalogSettings): void {
   const entry = settingsEntry(config)
-  let current: () => CatalogSettings = () => entry
+  let current: () => CatalogSettings = live ?? (() => entry)
+
+  if (live !== undefined) {
+    ;(ctx as unknown as VolatileEvents).on('loader/volatile-update', () => {
+      provider()?.reconfigure(current())
+    })
+  }
 
   ctx.inject(['settings'], (settingsCtx) => {
     const settings = (settingsCtx as unknown as { settings: SettingsLike }).settings
+    if (typeof settings.installSection !== 'function') {
+      // dsh 0.3: the fields are volatile config; the card edits them through the Plugins page.
+      if (typeof settings.configure === 'function') {
+        settingsCtx.effect(() => settings.configure!({ auto: false }, ctx.fiber), 'skills-anywhere: own settings page')
+      }
+      log.info('skills-anywhere: runtime settings follow the plugin config (volatile fields)')
+      return
+    }
     settings.installSection(ctx, SETTINGS_NAMESPACE, SettingsSchema, entry, {
       setSource: (source) => { current = source },
       onChange: () => {
