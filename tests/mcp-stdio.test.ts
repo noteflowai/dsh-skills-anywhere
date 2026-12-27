@@ -73,6 +73,40 @@ it.each(['v1', 'v2-legacy', 'v2-auto', 'v2-modern'] as const)(
   },
 )
 
+it('answers initialize after a discovery probe on the same connection', async () => {
+  const { entry, directory } = await fixture()
+  const child = spawn(process.execPath, ['--experimental-transform-types', entry], { cwd: directory })
+  let output = ''
+  child.stdout.on('data', bytes => { output += String(bytes) })
+  const send = (message: object): void => { child.stdin.write(`${JSON.stringify(message)}\n`) }
+  const reply = async (id: number): Promise<Record<string, unknown>> => {
+    for (;;) {
+      const line = output.split('\n').slice(0, -1).find(text => (JSON.parse(text) as { id?: number }).id === id)
+      if (line !== undefined) return JSON.parse(line) as Record<string, unknown>
+      if (child.exitCode !== null) throw new Error(`server exited with ${child.exitCode} before answering request ${id}`)
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+  }
+  try {
+    send({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: { _meta: {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientInfo': { name: 'probe', version: '1' },
+      'io.modelcontextprotocol/clientCapabilities': {},
+    } } })
+    expect(await reply(1)).toHaveProperty('result')
+    send({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '1' } } })
+    expect(await reply(2)).toHaveProperty('result')
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+    send({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} })
+    expect(await reply(3)).toHaveProperty('result.tools')
+    const ended = new Promise<number | null>(resolve => { child.once('exit', resolve) })
+    child.stdin.end()
+    expect(await ended).toBe(0)
+  } finally {
+    if (child.exitCode === null) child.kill()
+  }
+})
+
 it('exits on stdin EOF even before a protocol opening', async () => {
   const { entry, directory } = await fixture()
   const child = spawn(process.execPath, ['--experimental-transform-types', entry], { cwd: directory })
