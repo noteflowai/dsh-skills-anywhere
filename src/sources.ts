@@ -217,7 +217,9 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
   }
   const timeout = options.timeoutMs ?? 120_000
   const git = async (args: readonly string[], cwd?: string): Promise<string> => {
-    const { stdout } = await execFileAsync('git', [...args], {
+    // Keep `git gc --auto` / maintenance in the foreground: a detached run can
+    // still be rewriting the cache when the next command starts in it.
+    const { stdout } = await execFileAsync('git', ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false', ...args], {
       cwd,
       timeout,
       ...(options.signal !== undefined ? { signal: options.signal } : {}),
@@ -269,10 +271,28 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
     options.log?.(`skills-anywhere: updated ${source.display} ${before.slice(0, 12)} -> ${after.slice(0, 12)}`)
     return { source, status: 'updated', sha: after }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    options.log?.(`skills-anywhere: sync of ${source.display} failed: ${firstLine(message)}`)
-    return { source, status: 'failed', error: firstLine(message) }
+    const message = gitFailure(error)
+    options.log?.(`skills-anywhere: sync of ${source.display} failed: ${message}`)
+    return { source, status: 'failed', error: message }
   }
+}
+
+/** One line: the failed command, then what git printed about why. */
+export function gitFailure(error: unknown): string {
+  const head = printable(firstLine(error instanceof Error ? error.message : String(error)))
+  const stderr = (error as { stderr?: unknown } | null)?.stderr
+  if (typeof stderr !== 'string') return head
+  const lines = stderr.split(/\r?\n/).map(line => printable(line).trim()).filter(Boolean)
+  // Git's own verdict first: a server's `remote:` text must not push it out.
+  const verdict = lines.filter(line => /^(fatal|error):/.test(line))
+  const detail = [...verdict, ...lines.filter(line => !verdict.includes(line))].slice(0, 3).join(' | ')
+  // Redaction happens above, before this cut: cutting first could drop the `@` and keep part of a credential.
+  return detail.length > 0 ? `${head}: ${detail.slice(0, 500)}` : head
+}
+
+/** Drop the user part of every URL (it can be a credential) and any control characters. */
+function printable(text: string): string {
+  return text.replace(/\/\/[^/\s'"]*@/g, '//***@').replace(/\p{Cc}/gu, ' ')
 }
 
 async function defaultBranch(git: (args: readonly string[], cwd?: string) => Promise<string>, dir: string): Promise<string> {

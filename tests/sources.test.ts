@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
-  hasGit, readLock, readSourcesFile, resolveSource, sameRepository, syncSource, writeLock, writeSourcesFile,
+  gitFailure, hasGit, readLock, readSourcesFile, resolveSource, sameRepository, syncSource, writeLock, writeSourcesFile,
 } from '../src/sources.ts'
 import { git, makeSkillRepo, skillMarkdown, tempDir } from './helpers.ts'
 
@@ -144,6 +144,28 @@ describe('sources files and lock', () => {
   })
 })
 
+describe('gitFailure', () => {
+  const failure = (message: string, stderr: string): Error => Object.assign(new Error(message), { stderr })
+  const url = 'https://FAKEUSERPART@example.invalid/repo.git'
+
+  it('removes the user part of every URL from the command line and from stderr', () => {
+    const text = gitFailure(failure(`Command failed: git clone ${url}`, `fatal: could not read from '${url}': terminal prompts disabled\n`))
+    expect(text).not.toContain('FAKEUSERPART')
+    expect(text).toContain('https://***@example.invalid/repo.git')
+  })
+
+  it('redacts before cutting, so no part of the user part survives the limit', () => {
+    const text = gitFailure(failure('Command failed: git fetch', `fatal: ${'x'.repeat(480)} ${url}\n`))
+    expect(text).not.toContain('FAKEU')
+  })
+
+  it('puts fatal lines ahead of server text and drops control characters', () => {
+    const text = gitFailure(failure('Command failed: git fetch', 'remote: one\nremote: \u001b[31mtwo\nremote: three\nfatal: the reason\n'))
+    expect(text.startsWith('Command failed: git fetch: fatal: the reason | remote: one')).toBe(true)
+    expect(text).not.toContain('\u001b')
+  })
+})
+
 describe('syncSource (local git repositories)', () => {
   it('detects git', async () => {
     expect(await hasGit()).toBe(true)
@@ -206,7 +228,8 @@ describe('syncSource (local git repositories)', () => {
     const source = resolveSource('/nonexistent/repo/path', cache)
     const result = await syncSource(source, { timeoutMs: 20000 })
     expect(result.status).toBe('failed')
-    expect(result.error).toBeTruthy()
+    // Git's own reason, not only "Command failed: git ...".
+    expect(result.error).toMatch(/^Command failed: git .*fatal:/)
     await expect(readFile(join(source.dir, 'README.md'))).rejects.toThrow()
   })
 })

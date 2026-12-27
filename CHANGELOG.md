@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- a failed Git source sync now says why: `error` and the log line carry up to three lines of Git's stderr after the failed command, with the user part of any URL removed. Sync also runs `git gc --auto` and maintenance in the foreground, so no detached run is still rewriting the cache when the next command starts.
+
 ## 0.19.1 — 2026-12-27
 
 - fix: do not require the `settingsScope` client service (#85, #92). dsh 0.2.x no longer provides it, so the browser half stayed pending and the desktop app did not start. The plugin now waits for the service only to register its settings card. Where the service is missing there is no card. Not tried in a dsh 0.2.x app.
