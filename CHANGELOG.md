@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- fix: a synced Git source keeps the committed bytes when Git is set to convert line endings (`core.autocrlf=true`, the Git for Windows default). Before, the cached `SKILL.md` got CRLF endings and `open_skill` with `expected_source_commit` refused a clean checkout. A cache cloned by an earlier version keeps its CRLF files until the upstream commit changes; delete that cache folder to re-clone.
+- fix: a synced Git source keeps the committed bytes when Git is set to convert line endings (`core.autocrlf=true`, the Git for Windows default). Before, the cached `SKILL.md` got CRLF endings and `open_skill` with `expected_source_commit` refused a clean checkout. This applies to newly cloned caches. A cache cloned by an earlier version is left as it is and keeps updating; delete that cache folder to re-clone it with the committed bytes.
 
 ## 0.19.2 — 2026-12-27
 
