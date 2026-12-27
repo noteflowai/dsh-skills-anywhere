@@ -219,7 +219,9 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
   const git = async (args: readonly string[], cwd?: string): Promise<string> => {
     // Keep `git gc --auto` / maintenance in the foreground: a detached run can
     // still be rewriting the cache when the next command starts in it.
-    const { stdout } = await execFileAsync('git', ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false', ...args], {
+    // Check out the committed bytes: Git for Windows defaults to
+    // `core.autocrlf=true`, and a CRLF copy no longer matches the pinned commit.
+    const { stdout } = await execFileAsync('git', ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false', '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', ...args], {
       cwd,
       timeout,
       ...(options.signal !== undefined ? { signal: options.signal } : {}),

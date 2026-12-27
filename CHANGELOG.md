@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: a synced Git source keeps the committed bytes when Git is set to convert line endings (`core.autocrlf=true`, the Git for Windows default). Before, the cached `SKILL.md` got CRLF endings and `open_skill` with `expected_source_commit` refused a clean checkout. A cache cloned by an earlier version keeps its CRLF files until the upstream commit changes; delete that cache folder to re-clone.
+
 ## 0.19.2 — 2026-12-27
 
 - fix: the settings card is back on dsh 0.3. dsh 0.2 removed `settingsScope` and `ctx.settings.installSection`, so the card never appeared and `installSection` was called on a service that no longer has it. On dsh 0.3 `catalog` and `excludeSkills` are `.volatile()` config fields; the card registers in `plugins.bundle.config` (the plugin's page in Plugins), saves through `ctx.configForms.get('skills-anywhere')` into the profile's `cordis.patch.yml`, and the provider re-lists on the Loader's `loader/volatile-update`. dsh 0.1.x keeps the `settingsScope` card and the `skills-anywhere` namespace. Tried on 0.3.0-rc.5 with the `web` profile; not tried on dsh 0.1.5 or 0.2.x, and the new unit tests use stand-ins for the dsh services.

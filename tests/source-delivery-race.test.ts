@@ -93,7 +93,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   env.GIT_CONFIG_GLOBAL = devNull
   const { stdout } = await run('git', [
     '-c', 'user.name=Delivery Fixture', '-c', 'user.email=fixture@example.invalid',
-    '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main',
+    '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=main',
     '-c', 'core.autocrlf=false', '-c', 'core.fsmonitor=false',
     '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args,
   ], { cwd, env, windowsHide: true, timeout: 15_000 })
