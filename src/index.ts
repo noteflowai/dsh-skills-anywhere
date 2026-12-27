@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { Config, resolveConfig } from './config.ts'
 import { SkillsAnywhereProvider } from './provider.ts'
-import { installWeb, settingsInForce } from './web.ts'
+import { installWeb, liveSettings, settingsInForce } from './web.ts'
 
 /** Cordis plugin name; stable across releases. */
 export const name = 'skills-anywhere'
@@ -36,7 +36,7 @@ export { SkillsAnywhereProvider, applyCatalogBudget, type ProviderLogger, type C
 export { originLabel, originGroup } from './origin.ts'
 export type { ReportView, SkillView, SkillState, CatalogSettings } from './web-protocol.ts'
 export { SETTINGS_NAMESPACE, REPORT_PATH } from './web-protocol.ts'
-export { installWeb, handleReport, settingsEntry, SettingsSchema, type ReportRequest, type RpcResult } from './web.ts'
+export { installWeb, handleReport, liveSettings, settingsEntry, SettingsSchema, type ReportRequest, type RpcResult } from './web.ts'
 
 /**
  * Register the skills-anywhere provider on `ctx.skills`, plus the runtime
@@ -50,7 +50,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     warn: (message: string) => ctx.logger.warn(message),
     debug: (message: string) => ctx.logger.debug(message),
   }
-  installWeb(ctx, () => provider, resolved, log)
+  installWeb(ctx, () => provider, resolved, log, () => liveSettings(config))
   ctx.skills.registerProvider((control) => {
     provider = new SkillsAnywhereProvider(resolved, log, control)
     // Settings committed before the provider existed (or the composition

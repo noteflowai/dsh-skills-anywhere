@@ -101,6 +101,32 @@ const SourceSchema = z.union([
   }),
 ])
 
+/**
+ * Mark a schema node as runtime-editable (`.volatile()`) when the installed
+ * Schemastery has it (dsh 0.3 and later). There the Plugins page edits the
+ * field through `ctx.configForms` and the Loader applies a change without
+ * remounting the plugin. An older Schemastery keeps an ordinary field, which
+ * the legacy `ctx.settings.installSection` namespace overlays instead.
+ */
+function live<S extends Schema<any, any>>(schema: S): S {
+  const volatile = (schema as { volatile?: () => S }).volatile
+  return typeof volatile === 'function' ? volatile.call(schema) : schema
+}
+
+const VOLATILE_WRITE = Symbol.for('cosmokit.volatile.write')
+
+/**
+ * The current value of a config field, which is a volatile reference on dsh 0.3
+ * and a plain value elsewhere. Recognises the reference by the same symbol
+ * `@deepseek-ai/cosmokit` uses, so it works across copies of that package.
+ */
+export function readLive<T>(value: T | { get(): T } | undefined): T | undefined {
+  if (typeof value === 'object' && value !== null && VOLATILE_WRITE in value && typeof (value as { get?: unknown }).get === 'function') {
+    return (value as { get(): T }).get()
+  }
+  return value as T | undefined
+}
+
 export const Config: Schema<Config> = z.object({
   providerName: z.string().default('skills-anywhere'),
   agents: z.boolean().default(true),
@@ -122,18 +148,18 @@ export const Config: Schema<Config> = z.object({
   dedupe: z.boolean().default(true),
   lenient: z.boolean().default(true),
   watch: z.boolean().default(true),
-  excludeSkills: z.array(z.string()).default([]),
+  excludeSkills: live(z.array(z.string()).default([])),
   ranks: z.object({
     project: z.number().default(DEFAULT_RANKS.project),
     user: z.number().default(DEFAULT_RANKS.user),
     claudePlugins: z.number().default(DEFAULT_RANKS.claudePlugins),
     sources: z.number().default(DEFAULT_RANKS.sources),
   }).default({ ...DEFAULT_RANKS }),
-  catalog: z.object({
+  catalog: live(z.object({
     limit: z.number().default(DEFAULT_CATALOG_LIMIT),
     pin: z.array(z.string()).default([]),
     hide: z.array(z.string()).default([]),
-  }).default({ limit: DEFAULT_CATALOG_LIMIT, pin: [], hide: [] }),
+  }).default({ limit: DEFAULT_CATALOG_LIMIT, pin: [], hide: [] })),
 }) as unknown as Schema<Config>
 
 export interface ResolvedConfig {
@@ -182,6 +208,7 @@ export function resolveConfig(config: Config = {}, env: Record<string, string | 
   const stateDir = join(dshHome, 'skills-anywhere')
   const cacheDir = resolve(expandHome(config.cacheDir ?? join(stateDir, 'cache'), home))
   const ranks = { ...DEFAULT_RANKS, ...stripUndefined(config.ranks ?? {}) }
+  const catalog = readLive(config.catalog)
   return {
     providerName: config.providerName ?? 'skills-anywhere',
     agents: config.agents ?? true,
@@ -203,12 +230,12 @@ export function resolveConfig(config: Config = {}, env: Record<string, string | 
     dedupe: config.dedupe ?? true,
     lenient: config.lenient ?? true,
     watch: config.watch ?? true,
-    excludeSkills: config.excludeSkills ?? [],
+    excludeSkills: readLive(config.excludeSkills) ?? [],
     ranks,
     catalog: {
-      limit: Math.max(0, Math.floor(config.catalog?.limit ?? DEFAULT_CATALOG_LIMIT)),
-      pin: new Set(config.catalog?.pin ?? []),
-      hide: new Set(config.catalog?.hide ?? []),
+      limit: Math.max(0, Math.floor(catalog?.limit ?? DEFAULT_CATALOG_LIMIT)),
+      pin: new Set(catalog?.pin ?? []),
+      hide: new Set(catalog?.hide ?? []),
     },
     stateDir,
     userSourcesFile: join(stateDir, 'sources.json'),

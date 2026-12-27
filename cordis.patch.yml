@@ -25,6 +25,9 @@
         # At most this many skills from this provider enter the model's session
         # catalog (0 = unlimited). The rest stay user-invocable via /name and
         # reachable for the model through the find_skills / open_skill tools.
+        # On dsh 0.3 `catalog` and `excludeSkills` are live fields: the Skills
+        # Anywhere card on this plugin's page in Plugins writes them back here
+        # and the provider applies them without a restart.
         catalog:
           limit: 50
           pin: []

@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react'
-import { REPORT_PATH, SETTINGS_NAMESPACE, type CatalogSettings, type ReportView, type SkillView } from '../web-protocol.ts'
+import { PACKAGE_NAME, REPORT_PATH, SETTINGS_NAMESPACE, type CatalogSettings, type ReportView, type SkillView } from '../web-protocol.ts'
 import { LOCALE_NS, en, fill, zh, type DictKey } from './locale.ts'
 import { styles } from './styles.ts'
 
@@ -42,10 +42,11 @@ interface SettingsScope<T> {
 }
 
 interface ClientContext {
-  inject(deps: string[], callback: (ctx: SettingsContext) => void): void
+  inject<C = never>(deps: string[], callback: (ctx: C) => void): void
   effect(callback: () => () => void, label?: string): void
   slots: {
-    inject(name: string, callback: () => () => void): void
+    /** Registers once the slot exists; the returned disposer withdraws the registration. */
+    inject(name: string, callback: () => () => void): () => void
     register(options: { name: string; key: string; locale?: string; inject?: () => Record<string, unknown> }, component: (props: never) => ReactElement | null): () => void
   }
   locale: {
@@ -60,18 +61,88 @@ interface SettingsContext extends ClientContext {
   }
 }
 
+/** One accepted configuration form of a dsh 0.3 profile entry (`ctx.configForms.get(entryId)`). */
+interface ConfigForm {
+  getSnapshot(): { readonly status: 'loading' | 'ready' | 'unavailable'; readonly value: Record<string, unknown> | undefined; readonly user: unknown; readonly revision: number | undefined; readonly writable: boolean }
+  subscribe(listener: () => void): () => void
+  /** Resolves true when the Host accepted the write, false when it refused it; transport failures reject. */
+  mutate(ops: readonly ({ op: 'set'; path: string[]; value: unknown } | { op: 'unset'; path: string[] })[], expectedRevision?: number): Promise<boolean>
+}
+
+/** The context inside `ctx.inject` once dsh 0.3's configuration forms exist. */
+interface FormsContext extends ClientContext {
+  configForms: {
+    get(entryId: string): ConfigForm
+    /** Run `register` while the Host serves one of the namespaces; the returned disposer runs when it stops. */
+    whileServed(namespaces: readonly string[], register: (served: ReadonlySet<string>) => () => void): () => void
+  }
+}
+
 /** Client services the bundle needs before `apply` runs. */
 export const inject = ['slots', 'locale']
 
-/** Register the dictionaries, then the settings card where the host supports it. */
+/**
+ * Register the dictionaries, then the settings card for whichever settings
+ * service the host has: `configForms` (dsh 0.3) puts it on the plugin's page in
+ * Plugins; `settingsScope` (dsh 0.1) puts it in the Plugin configuration tab.
+ * Neither is required, so a host that lacks both still starts.
+ */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(LOCALE_NS, { en, zh }), 'skills-anywhere: dictionaries')
   ctx.inject(['slots', 'locale', 'settingsScope'], registerCard)
+  ctx.inject(['slots', 'locale', 'configForms'], registerBundleCard)
 }
 
-function registerCard(ctx: SettingsContext): void {
-  const scope = ctx.settingsScope.bind<CatalogSettings>({ namespace: SETTINGS_NAMESPACE })
-  const face: CardFace = {
+/**
+ * Adapt a configuration form to the scope the card was written against: a
+ * stable snapshot object per form snapshot, and a mutate that rejects when the
+ * Host refuses the write, so the card shows its save error.
+ */
+export function scopeFromForm(form: ConfigForm): SettingsScope<CatalogSettings> {
+  let source: ReturnType<ConfigForm['getSnapshot']> | undefined
+  let adapted: ScopeSnapshot<CatalogSettings> | undefined
+  return {
+    getSnapshot: () => {
+      const current = form.getSnapshot()
+      if (current !== source || adapted === undefined) {
+        source = current
+        adapted = { status: current.status, value: settingsOf(current.value), user: current.user, revision: current.revision, writable: current.writable }
+      }
+      return adapted
+    },
+    subscribe: listener => form.subscribe(listener),
+    mutate: async (ops, expectedRevision) => {
+      const accepted = await form.mutate(ops, expectedRevision)
+      if (!accepted) throw new Error('the host refused the change')
+    },
+  }
+}
+
+/** The editable part of a form value, with the schema defaults the Host would have filled in. */
+function settingsOf(value: Record<string, unknown> | undefined): CatalogSettings | undefined {
+  if (value === undefined) return undefined
+  const catalog = (typeof value.catalog === 'object' && value.catalog !== null ? value.catalog : {}) as Partial<CatalogSettings['catalog']>
+  const strings = (list: unknown): string[] => (Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : [])
+  return {
+    catalog: { limit: typeof catalog.limit === 'number' ? catalog.limit : 50, pin: strings(catalog.pin), hide: strings(catalog.hide) },
+    excludeSkills: strings(value.excludeSkills),
+  }
+}
+
+/** dsh 0.3: the card on the plugin's own page in Plugins, over the `skills-anywhere` profile entry. */
+function registerBundleCard(ctx: FormsContext): void {
+  const scope = scopeFromForm(ctx.configForms.get(SETTINGS_NAMESPACE))
+  const face = cardFace(scope)
+  ctx.effect(() => ctx.configForms.whileServed([SETTINGS_NAMESPACE], () => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    name: 'plugins.bundle.config',
+    key: PACKAGE_NAME,
+    locale: LOCALE_NS,
+    inject: () => ({ ...face, variant: 'section' }),
+  }, SkillsAnywhereCard as unknown as (props: never) => ReactElement | null))), 'skills-anywhere: plugin page card')
+}
+
+function cardFace(scope: SettingsScope<CatalogSettings>): CardFace {
+  return {
     scope,
     fetchReport: async (signal) => {
       const response = await fetch(new URL(REPORT_PATH, location.href), {
@@ -87,6 +158,10 @@ function registerCard(ctx: SettingsContext): void {
       return result.value
     },
   }
+}
+
+function registerCard(ctx: SettingsContext): void {
+  const face = cardFace(ctx.settingsScope.bind<CatalogSettings>({ namespace: SETTINGS_NAMESPACE }))
   ctx.slots.inject('settings.plugin.item', () => ctx.slots.register({
     name: 'settings.plugin.item',
     key: SETTINGS_NAMESPACE,
@@ -106,6 +181,11 @@ type Translate = (key: DictKey) => string
 
 interface CardProps extends CardFace {
   readonly t: Translate
+  /**
+   * `item` is a list row of the old Plugin configuration tab, collapsed until
+   * opened. `section` sits on the plugin's own page in Plugins, open, in a div.
+   */
+  readonly variant?: 'item' | 'section'
 }
 
 type ReportState =
@@ -113,14 +193,25 @@ type ReportState =
   | { readonly kind: 'ready'; readonly report: ReportView }
   | { readonly kind: 'failed'; readonly message: string }
 
+const SETTLE_ATTEMPTS = 16
+const SETTLE_DELAY_MS = 250
+
+/** Whether a report carries the catalog settings the card just saved. */
+export function reportShows(report: ReportView, intended: { readonly catalog?: CatalogSettings['catalog'] | undefined; readonly excludeSkills?: readonly string[] | undefined }): boolean {
+  const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every(name => b.includes(name))
+  const { catalog, excludeSkills } = intended
+  if (catalog !== undefined && (report.catalog.limit !== catalog.limit || !same(report.catalog.pin, catalog.pin) || !same(report.catalog.hide, catalog.hide))) return false
+  return excludeSkills === undefined || same(report.excludeSkills, excludeSkills)
+}
+
 /** Settings card for the skills-anywhere provider. Exported for tests. */
 export function SkillsAnywhereCard(props: CardProps): ReactElement | null {
-  const { t, scope, fetchReport } = props
+  const { t, scope, fetchReport, variant = 'item' } = props
   // Keep the scope's methods bound: dsh's scope reads `this` inside them.
   const subscribe = useCallback((listener: () => void) => scope.subscribe(listener), [scope])
   const getSnapshot = useCallback(() => scope.getSnapshot(), [scope])
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(variant === 'section')
   const [report, setReport] = useState<ReportState>({ kind: 'loading' })
   const [reloadTick, setReloadTick] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -151,13 +242,23 @@ export function SkillsAnywhereCard(props: CardProps): ReactElement | null {
     if (next.excludeSkills !== undefined) ops.push({ op: 'set', path: ['excludeSkills'], value: next.excludeSkills })
     try {
       await scope.mutate(ops)
-      setReloadTick(tick => tick + 1)
+      // On dsh 0.3 the host applies a saved change to the provider a moment after it accepts the write, so the first
+      // report read can still show the old catalog. Read until it shows what was saved, then keep the last read.
+      const intended = { catalog: next.catalog ?? settings?.catalog, excludeSkills: next.excludeSkills ?? settings?.excludeSkills }
+      for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+        const fresh = await fetchReport(new AbortController().signal)
+        if (reportShows(fresh, intended) || attempt === SETTLE_ATTEMPTS - 1) {
+          setReport({ kind: 'ready', report: fresh })
+          break
+        }
+        await new Promise(resolve => setTimeout(resolve, SETTLE_DELAY_MS))
+      }
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error))
     } finally {
       setSaving(false)
     }
-  }, [scope])
+  }, [scope, fetchReport, settings])
 
   const toggleList = useCallback((list: 'pin' | 'hide', name: string) => {
     if (settings === undefined) return
@@ -205,8 +306,9 @@ export function SkillsAnywhereCard(props: CardProps): ReactElement | null {
   if (snapshot.status !== 'ready' || settings === undefined) return null
 
   const title = t('title')
+  const Wrapper = variant === 'section' ? 'div' : 'li'
   return (
-    <li style={styles.card}>
+    <Wrapper style={variant === 'section' ? { ...styles.card, marginBottom: 0 } : styles.card}>
       <button
         type="button"
         style={styles.header}
@@ -318,7 +420,7 @@ export function SkillsAnywhereCard(props: CardProps): ReactElement | null {
           ) : null}
         </div>
       ) : null}
-    </li>
+    </Wrapper>
   )
 }
 
