@@ -278,12 +278,21 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
 }
 
 /** One line: the failed command, then what git printed about why. */
-function gitFailure(error: unknown): string {
-  const head = firstLine(error instanceof Error ? error.message : String(error))
+export function gitFailure(error: unknown): string {
+  const head = printable(firstLine(error instanceof Error ? error.message : String(error)))
   const stderr = (error as { stderr?: unknown } | null)?.stderr
   if (typeof stderr !== 'string') return head
-  const detail = stderr.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 3).join(' | ')
+  const lines = stderr.split(/\r?\n/).map(line => printable(line).trim()).filter(Boolean)
+  // Git's own verdict first: a server's `remote:` text must not push it out.
+  const verdict = lines.filter(line => /^(fatal|error):/.test(line))
+  const detail = [...verdict, ...lines.filter(line => !verdict.includes(line))].slice(0, 3).join(' | ')
+  // Redaction happens above, before this cut: cutting first could drop the `@` and keep part of a credential.
   return detail.length > 0 ? `${head}: ${detail.slice(0, 500)}` : head
+}
+
+/** Drop the user part of every URL (it can be a credential) and any control characters. */
+function printable(text: string): string {
+  return text.replace(/\/\/[^/\s'"]*@/g, '//***@').replace(/[\u0000-\u001f\u007f]/g, ' ')
 }
 
 async function defaultBranch(git: (args: readonly string[], cwd?: string) => Promise<string>, dir: string): Promise<string> {

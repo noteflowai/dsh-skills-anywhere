@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- a failed Git source sync now says why: `error` and the log line carry up to three lines of Git's stderr after the failed command. Sync also runs `git gc --auto` and maintenance in the foreground, so no detached run is still rewriting the cache when the next command starts.
+- a failed Git source sync now says why: `error` and the log line carry up to three lines of Git's stderr after the failed command, with the user part of any URL removed. Sync also runs `git gc --auto` and maintenance in the foreground, so no detached run is still rewriting the cache when the next command starts.
 
 ## 0.19.1 — 2026-12-27
 
