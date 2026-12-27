@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { devNull, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
@@ -90,11 +90,12 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   }
   env.GIT_TERMINAL_PROMPT = '0'
   env.GIT_CONFIG_NOSYSTEM = '1'
-  env.GIT_CONFIG_GLOBAL = devNull
+  // A path that does not exist: some Git for Windows builds cannot open the null device.
+  env.GIT_CONFIG_GLOBAL = join(tmpdir(), 'sa-no-such-gitconfig')
   const { stdout } = await run('git', [
     '-c', 'user.name=Delivery Fixture', '-c', 'user.email=fixture@example.invalid',
     '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=main',
-    '-c', 'core.autocrlf=false', '-c', 'core.fsmonitor=false',
+    '-c', 'core.fsmonitor=false',
     '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args,
   ], { cwd, env, windowsHide: true, timeout: 15_000 })
   return stdout.trim()
