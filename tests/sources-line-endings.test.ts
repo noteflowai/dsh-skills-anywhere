@@ -64,7 +64,7 @@ describe('synced sources keep the committed bytes', () => {
     const source = resolveSource(repo, join(root, 'cache'))
     await mkdir(join(root, 'cache'), { recursive: true })
     // What an earlier version did: a plain clone under the user's Git settings.
-    await run('git', ['clone', '-q', repo, source.dir])
+    await run('git', ['clone', '-q', '--', repo, source.dir])
     const skill = join(source.dir, 'SKILL.md')
     expect(await readFile(skill, 'utf8')).toContain('\r\n')
     const later = new Date(Date.now() + 60_000)
