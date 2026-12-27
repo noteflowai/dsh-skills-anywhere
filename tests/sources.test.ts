@@ -206,7 +206,8 @@ describe('syncSource (local git repositories)', () => {
     const source = resolveSource('/nonexistent/repo/path', cache)
     const result = await syncSource(source, { timeoutMs: 20000 })
     expect(result.status).toBe('failed')
-    expect(result.error).toBeTruthy()
+    // Git's own reason, not only "Command failed: git ...".
+    expect(result.error).toMatch(/^Command failed: git .*fatal:/)
     await expect(readFile(join(source.dir, 'README.md'))).rejects.toThrow()
   })
 })

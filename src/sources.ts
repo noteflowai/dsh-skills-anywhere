@@ -217,7 +217,9 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
   }
   const timeout = options.timeoutMs ?? 120_000
   const git = async (args: readonly string[], cwd?: string): Promise<string> => {
-    const { stdout } = await execFileAsync('git', [...args], {
+    // Keep `git gc --auto` / maintenance in the foreground: a detached run can
+    // still be rewriting the cache when the next command starts in it.
+    const { stdout } = await execFileAsync('git', ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false', ...args], {
       cwd,
       timeout,
       ...(options.signal !== undefined ? { signal: options.signal } : {}),
@@ -269,10 +271,19 @@ export async function syncSource(source: ResolvedSource, options: SyncOptions = 
     options.log?.(`skills-anywhere: updated ${source.display} ${before.slice(0, 12)} -> ${after.slice(0, 12)}`)
     return { source, status: 'updated', sha: after }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    options.log?.(`skills-anywhere: sync of ${source.display} failed: ${firstLine(message)}`)
-    return { source, status: 'failed', error: firstLine(message) }
+    const message = gitFailure(error)
+    options.log?.(`skills-anywhere: sync of ${source.display} failed: ${message}`)
+    return { source, status: 'failed', error: message }
   }
+}
+
+/** One line: the failed command, then what git printed about why. */
+function gitFailure(error: unknown): string {
+  const head = firstLine(error instanceof Error ? error.message : String(error))
+  const stderr = (error as { stderr?: unknown } | null)?.stderr
+  if (typeof stderr !== 'string') return head
+  const detail = stderr.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 3).join(' | ')
+  return detail.length > 0 ? `${head}: ${detail.slice(0, 500)}` : head
 }
 
 async function defaultBranch(git: (args: readonly string[], cwd?: string) => Promise<string>, dir: string): Promise<string> {
