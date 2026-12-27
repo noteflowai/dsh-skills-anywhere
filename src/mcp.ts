@@ -21,7 +21,7 @@ import { readBundle } from './skill-bundle.ts'
 import type { BundleManifest } from './bundle-manifest.ts'
 import { createRequire } from 'node:module'
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server'
-import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { z } from 'zod'
 import { resolveConfig, type Config, type ResolvedConfig } from './config.ts'
 import type { DiscoveredSkill, DiscoveryReport } from './discover.ts'
@@ -48,6 +48,8 @@ export interface McpOptions {
 
 export interface SkillsAnywhereMcp {
   readonly server: McpServer
+  /** Another unconnected server over the same provider and cache. A connection that replaces its server needs a fresh one. */
+  newServer(): McpServer
   readonly provider: SkillsAnywhereProvider
   /** Discover (or reuse the cached pass) and return the current pool. */
   refresh(force?: boolean): Promise<DiscoveryReport>
@@ -217,7 +219,6 @@ export function createSkillsAnywhereServer(options: McpOptions = {}): SkillsAnyw
   const findLimit = Math.max(1, Math.floor(options.findLimit ?? DEFAULT_FIND_LIMIT))
   const maxLimit = Math.max(findLimit, Math.floor(options.maxLimit ?? DEFAULT_MAX_LIMIT))
   const provider = new SkillsAnywhereProvider(config, log)
-  const server = new McpServer({ name: 'dsh-skills-anywhere', version: packageVersion() }, { instructions: INSTRUCTIONS })
 
   let cached: { at: number; report: DiscoveryReport } | undefined
   let inflight: Promise<DiscoveryReport> | undefined
@@ -242,6 +243,9 @@ export function createSkillsAnywhereServer(options: McpOptions = {}): SkillsAnyw
   function clampLimit(limit: number | undefined, fallback: number): number {
     return Math.min(maxLimit, Math.max(1, Math.floor(limit ?? fallback)))
   }
+
+  function buildServer(): McpServer {
+  const server = new McpServer({ name: 'dsh-skills-anywhere', version: packageVersion() }, { instructions: INSTRUCTIONS })
 
   server.registerTool('list_skills', {
     title: 'List skills',
@@ -413,8 +417,14 @@ export function createSkillsAnywhereServer(options: McpOptions = {}): SkillsAnyw
     return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: renderSkill(skill) }] }
   })
 
+  return server
+  }
+
+  const server = buildServer()
+
   return {
     server,
+    newServer: buildServer,
     provider,
     refresh,
     async close() {
@@ -431,16 +441,24 @@ export async function runStdio(options: McpOptions = {}): Promise<void> {
   const closed = new Promise<void>(resolve => { finish = resolve })
   // The SDK's entry selects the protocol from the opening exchange. A direct
   // server.connect(transport) would still speak only the legacy protocol.
-  const handle = serveStdio(() => mcp.server, {
+  // A new server each time: the entry closes the one that answered a discovery
+  // probe and builds another when the client falls back to `initialize`.
+  const wire = new StdioServerTransport()
+  const handle = serveStdio(() => mcp.newServer(), {
+    transport: wire,
     onerror: error => (options.log ?? stderrLogger()).warn(error.message),
   })
+  // Only the wire closing ends the process; a replaced server closing does not.
+  const entryOnClose = wire.onclose
+  wire.onclose = () => {
+    entryOnClose?.()
+    finish()
+  }
   // EOF can arrive before any opening exchange (including a discovery probe).
   // Release the provider and transport even when no server session was started.
   process.stdin.once('end', finish)
   process.once('SIGINT', finish)
   process.once('SIGTERM', finish)
-  // oxlint-disable-next-line unicorn/prefer-add-event-listener
-  mcp.server.server.onclose = finish
   try {
     if (process.stdin.readableEnded || process.stdin.destroyed) finish()
     await closed

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: the MCP stdio server no longer exits when a client sends `server/discover` and then falls back to `initialize` on the same connection. Each protocol opening now gets its own server instance, and the process ends only when the connection itself closes.
 - a failed Git source sync now says why: `error` and the log line carry up to three lines of Git's stderr after the failed command, with the user part of any URL removed. Sync also runs `git gc --auto` and maintenance in the foreground, so no detached run is still rewriting the cache when the next command starts.
 
 ## 0.19.1 — 2026-12-27
