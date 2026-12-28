@@ -9,6 +9,7 @@ This is a proposed sequence of outcomes. Later items are conditional, not commit
 - Latest release: v0.19.3 on npm, about 2,500 downloads in the last month (not proof of use). 9 stars.
 - dsh 0.2 removed `settingsScope`, which stopped the desktop app from starting (#85, #92). 0.19.1 and 0.19.2 fixed it and restored the settings card. Tried on dsh 0.3.0-rc.5, `web` profile, Linux only. No reporter has confirmed yet.
 - 0.19.3 keeps committed line endings in newly cloned sources; older caches must be deleted to re-clone.
+- 0.19.3 was tried live on dsh 0.4.0-rc.1 (npm `latest`), Linux: web boots, the settings card saves, and `find_skills` and `open_skill` run in a headless task against a stand-in model. The test suite does not run on the 0.4 packages yet (the tool service is mounted differently), so `dshReleases` is unchanged. Porting the two tool tests is the next step.
 
 **Next quarter:** SA-01. Write the tested-version matrix, then try the next dsh release line and the Windows desktop app. SA-03 has no observed outside attempt yet.
 
