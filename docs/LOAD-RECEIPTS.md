@@ -79,3 +79,17 @@ Pass a recorded `source_commit` back to MCP `open_skill` as
 skill directory (including ignored files and entries hidden by
 assume-unchanged or skip-worktree), or cannot be proven at that commit and
 clean. [Require the reviewed source commit](VERIFIED-LOADS.md#require-the-reviewed-source-commit).
+
+## Caches made before 0.19.3
+
+A Git source cache cloned before 0.19.3 can hold files with line endings
+rewritten by the user's Git settings (for example `core.autocrlf=true` on Git
+for Windows), so `skill_sha256` covers those bytes and not the committed ones.
+The next `sync` re-clones each such cache once, when `git status` shows no
+local, untracked or ignored files, and logs
+`skills-anywhere: re-cloned <source> @ <sha12> to keep committed line endings`.
+That sync reports the source as `updated`. A cache with local files is left
+alone and logs `has local changes`; delete the cache directory named in that
+line, or discard the changes, and sync again. If the re-clone fails (offline or
+upstream gone), the old cache is kept, the sync behaves as before, and the next
+sync retries.

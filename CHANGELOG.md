@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.19.4 — 2026-12-28
+
+- fix: re-clone Git source caches made before 0.19.3 so they deliver committed line endings. syncSource now moves Git source caches made before 0.19.3 to the committed bytes without a manual delete. On an existing checkout it reads the cache's local core.autocrlf and core.eol. If either is missing or different, and git status (including untracked and ignored files) is clean, it re-clones into '<dir>.tmp-<pid>' using the same clone commands as a fresh cache, swaps that in through '<dir>.old-<pid>', and returns 'updated' with the new HEAD, even when the commit did not change. Pinned-SHA caches already at their ref are migrated too. A cache with local files is not touched and gets a log line naming the manual step. If the config check, status, clone or a rename fails, the old cache is kept and the existing update path runs, so a pinned cache at its ref still returns 'unchanged'. Caches made by the current code are never re-cloned. docs/LOAD-RECEIPTS.md describes the one-time re-clone.
+
 ## 0.19.3 — 2026-12-28
 
 - fix: a synced Git source keeps the committed bytes when Git is set to convert line endings (`core.autocrlf=true`, the Git for Windows default). Before, the cached `SKILL.md` got CRLF endings and `open_skill` with `expected_source_commit` refused a clean checkout. This applies to newly cloned caches. A cache cloned by an earlier version is left as it is and keeps updating; delete that cache folder to re-clone it with the committed bytes.
