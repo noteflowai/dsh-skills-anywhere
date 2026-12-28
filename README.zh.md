@@ -393,7 +393,7 @@ args = ["-y", "dsh-skills-anywhere", "mcp"]
 
 修改立即生效：无需重启，无需手改文件。保存位置取决于 dsh 版本：
 
-- **dsh 0.3**（在 0.3.0-rc.5 上试过）：`catalog` 和 `excludeSkills` 是 `skills-anywhere` 这一行的 `.volatile()` 字段。卡片通过 dsh 的配置表单保存，写入该行在 profile 的 `cordis.patch.yml` 中的 `config`（若 home 补丁覆盖了该行，则写入 home 补丁）。Loader 就地应用变更，提供器重新列出技能。下方截图是 dsh 0.1.x 的卡片；0.3 上卡片相同，只是位于插件页面。
+- **dsh 0.3 及以上**（在 Linux 的 `web` profile 上试过 0.3.0-rc.5 和 0.4.0-rc.1）：`catalog` 和 `excludeSkills` 是 `skills-anywhere` 这一行的 `.volatile()` 字段。卡片通过 dsh 的配置表单保存，写入该行在 profile 的 `cordis.patch.yml` 中的 `config`（若 home 补丁覆盖了该行，则写入 home 补丁）。Loader 就地应用变更，提供器重新列出技能。下方截图是 dsh 0.1.x 的卡片；0.3 上卡片相同，只是位于插件页面。
 - **dsh 0.1.x**：修改作为 `skills-anywhere` 命名空间写入 profile 的 dsh 设置文档，叠加在 `cordis.patch.yml` 的 `catalog` 和 `excludeSkills` 之上。这条路径依赖 dsh 0.2 已移除的 `settingsScope` 客户端服务和 `ctx.settings.installSection`。
 
 卡片只在挂载了 dsh 设置服务和 web 服务器的 profile 中出现（自带的 `web` profile 满足）；其他场合提供器的行为与组合配置完全一致。该行的其他字段（`agents`、`sources`、`ranks` 等）不能在卡片里改，请改 `cordis.patch.yml`，改后插件会重启。
