@@ -109,7 +109,7 @@ const SourceSchema = z.union([
  * the legacy `ctx.settings.installSection` namespace overlays instead.
  */
 function live<S extends Schema<any, any>>(schema: S): S {
-  const volatile = (schema as { volatile?: () => S }).volatile
+  const volatile = (schema as unknown as { volatile?: () => S }).volatile
   return typeof volatile === 'function' ? volatile.call(schema) : schema
 }
 

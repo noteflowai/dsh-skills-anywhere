@@ -119,6 +119,14 @@ suite has run against. When a new dsh pre-release or release appears:
 pnpm install && pnpm run check
 ```
 
+On 0.4 also add `@deepseek-ai/dsh-session-data`,
+`@deepseek-ai/dsh-session-projection` and
+`@deepseek-ai/dsh-tool-registry-native` at the same version, move
+`@deepseek-ai/cordis` and `@deepseek-ai/schemastery` to the versions that release
+asks for, and use the Node version it requires. The tool tests mount these
+packages only when the installed dsh needs them. Record the result in
+[Tested versions](COMPATIBILITY.md).
+
 Add the version to `dshReleases` when the suite passes, and mention the tested
 range in the *Requirements* section of both READMEs if the minimum changes.
 
