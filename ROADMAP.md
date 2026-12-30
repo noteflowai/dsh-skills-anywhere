@@ -13,6 +13,8 @@ This is a proposed sequence of outcomes. Later items are conditional, not commit
 
 **Next quarter:** SA-01. Write the tested-version matrix, then try the next dsh release line and the Windows desktop app. SA-03 has no observed outside attempt yet.
 
+**Order set 2026-12-30, from the user's side:** first, try this plugin on each new DSH release in the week it appears: both outside reports (#85, #92) were the plugin not starting after a DSH upgrade. Then ask three people to try it (SA-03). The invitation is a public or direct message and needs the owner's approval before it is sent.
+
 ## User and outcome
 
 An agent-tool author maintains one skill package and can **discover, validate and load the intended skill plus its resources across supported clients**, with a verifiable explanation of what was actually loaded.
