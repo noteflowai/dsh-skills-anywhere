@@ -23,10 +23,24 @@ async function fixture(): Promise<{ home: string; project: string }> {
   return { home, project }
 }
 
+// The pinned packages run tools and keep agents on their own. On 0.4 the system
+// prompt and the agent registry need session services, and listing and dispatching
+// tools moved to a root registry. The pinned release line lacks these packages.
+const SESSION_DATA: string = '@deepseek-ai/dsh-session-data'
+const SESSION_PROJECTION: string = '@deepseek-ai/dsh-session-projection'
+const NATIVE_REGISTRY: string = '@deepseek-ai/dsh-tool-registry-native'
+const needsSessionServices = (): boolean => ((SystemPrompt as { inject?: string[] }).inject ?? []).includes('sessionProjections')
+const needsRootRegistry = (ctx: Context): boolean => 'setRoot' in ctx.tools
+
 async function mount(home: string, config: Partial<Plugin.ConfigInput> = {}, tools: Tools.Config = {}): Promise<Context> {
   const ctx = new Context()
+  if (needsSessionServices()) {
+    await ctx.plugin((await import(/* @vite-ignore */ SESSION_DATA)).SessionDataService)
+    await ctx.plugin((await import(/* @vite-ignore */ SESSION_PROJECTION)).default)
+  }
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  if (needsRootRegistry(ctx)) await ctx.plugin(await import(/* @vite-ignore */ NATIVE_REGISTRY))
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SkillRegistry)
   await ctx.plugin(Plugin, { home, dshHome: join(home, '.dsh'), watch: false, sync: false, ...config })
@@ -38,8 +52,21 @@ function agentFor(cwd: string): Agent {
   return { session: { header: { cwd } } } as unknown as Agent
 }
 
-async function call(ctx: Context, name: string, args: unknown, cwd: string) {
-  return ctx.tools.execute({ callId: ToolCallId(`call-${name}-${Math.random()}`), name, arguments: args, agent: agentFor(cwd), signal })
+type ToolResult = { isError: boolean; content: unknown }
+type PinnedTools = { schemas(): { name: string }[]; execute(input: object): Promise<ToolResult> }
+type RootedTools = { getAll(): { name: string }[]; execute(input: object): Promise<{ results: { result: ToolResult }[] }> }
+
+function toolNames(ctx: Context): string[] {
+  const tools = ctx.tools as unknown as PinnedTools & RootedTools
+  return (needsRootRegistry(ctx) ? tools.getAll() : tools.schemas()).map(tool => tool.name)
+}
+
+async function call(ctx: Context, name: string, args: unknown, cwd: string): Promise<ToolResult> {
+  const callId = ToolCallId(`call-${name}-${Math.random()}`)
+  const input = { agent: agentFor(cwd), signal }
+  if (!needsRootRegistry(ctx)) return (ctx.tools as unknown as PinnedTools).execute({ callId, name, arguments: args, ...input })
+  const batch = await (ctx.tools as unknown as RootedTools).execute({ calls: [{ type: 'tool-call', id: callId, name, arguments: JSON.stringify(args) }], ...input })
+  return batch.results[0]!.result
 }
 
 function textOf(result: { content: unknown }): string {
@@ -138,7 +165,7 @@ describe('find_skills and open_skill tools', () => {
     await writeSkill(root, 'gamma-pdf', 'Fill PDF forms', { body: 'gamma body' })
     await writeSkill(root, 'delta-off', 'Author disabled', { body: 'delta body', frontmatter: { 'disable-model-invocation': 'true' } })
     const ctx = await mount(home, { catalog: { limit: 1 } })
-    expect(ctx.tools.schemas().map(tool => tool.name).toSorted()).toEqual(['find_skills', 'open_skill'])
+    expect(toolNames(ctx).toSorted()).toEqual(['find_skills', 'open_skill'])
 
     const found = await call(ctx, 'find_skills', { query: 'pdf forms' }, project)
     expect(found.isError).toBe(false)
@@ -179,7 +206,7 @@ describe('find_skills and open_skill tools', () => {
   it('can register only one of the tools', async () => {
     const { home } = await fixture()
     const ctx = await mount(home, {}, { open: false })
-    expect(ctx.tools.schemas().map(tool => tool.name)).toEqual(['find_skills'])
+    expect(toolNames(ctx)).toEqual(['find_skills'])
     await ctx.fiber.dispose()
   })
 })
