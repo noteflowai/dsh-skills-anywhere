@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- list dsh `0.4.1-alpha.1` in `dshReleases`: the test suite passes on those packages. No live run.
 - list dsh `0.4.0-rc.2` in `dsh.compatibility.dshReleases`: the test suite passes on those packages. docs/COMPATIBILITY.md records what was and was not run.
 
 ## 0.19.4 — 2026-12-28
