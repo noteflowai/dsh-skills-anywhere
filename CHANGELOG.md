@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.19.5 — 2027-01-02
+
+- fix: refuse directory bundles for skills that are not a SKILL.md directory. A bundle request (include_bundle or expected_bundle_sha256) on a single-file <name>.md skill now returns an error with no instructions and no receipt, including when a SKILL.md sits beside the file. The error says to pin the file with expected_sha256. Loads without a bundle, and bundle loads of SKILL.md directory skills, work as before. docs/BUNDLES.md describes the restriction.
+
 - list dsh `0.4.1-alpha.1` in `dshReleases`: the test suite passes on those packages. No live run.
 - list dsh `0.4.0-rc.2` in `dsh.compatibility.dshReleases`: the test suite passes on those packages. docs/COMPATIBILITY.md records what was and was not run.
 

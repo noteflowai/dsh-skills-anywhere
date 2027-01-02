@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   makeManifest, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_BUNDLE_FILE_BYTES,
   validBundlePath, type BundleFile,
@@ -11,6 +11,17 @@ import { MAX_SKILL_BYTES } from './skill-check.ts'
 
 function identity(stat: BigIntStats): string {
   return [stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+}
+
+/**
+ * Whether `path` is the SKILL.md at the root of `directory`. A bundle delivers
+ * that file as its instructions, so no other skill file may be bundle-loaded.
+ */
+export async function isBundleSkillFile(path: string, directory: string): Promise<boolean> {
+  if (basename(path) !== 'SKILL.md') return false
+  const parent = resolve(dirname(path))
+  const root = resolve(directory)
+  return parent === root || await realpath(parent) === await realpath(root)
 }
 
 export async function readBundle(directory: string) {

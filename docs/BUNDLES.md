@@ -51,6 +51,22 @@ still apply even when the requested digest matches. Default tool/resource loads
 and the dsh provider retain their existing behavior; directory hashing is opt-in
 on the standalone MCP `open_skill` tool.
 
+### Single-file skills have no directory bundle
+
+Directory bundles require a skill directory whose instructions are its own
+`SKILL.md`. For a flat `<name>.md` skill, `open_skill` with `include_bundle: true`
+or `expected_bundle_sha256` returns an error with no instructions and no receipt,
+even if a `SKILL.md` sits beside the file. Omit both arguments and pin the file
+itself with `expected_sha256`, using the `sha256` from an earlier `open_skill` of
+the reviewed content:
+
+```json
+{
+  "name": "your-flat-skill-name",
+  "expected_sha256": "<sha256 from your reviewed open_skill result>"
+}
+```
+
 ## Compare received manifests in the browser
 
 The [Hugging Face playground](https://huggingface.co/spaces/glayguo/dsh-skills-anywhere)
