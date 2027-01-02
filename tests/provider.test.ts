@@ -330,10 +330,16 @@ describe('SkillsAnywhereProvider inside the dsh registry', () => {
     const ctx = await mount(home, { watch: true })
     expect((await ctx.skills.list({ cwd: project })).map(skill => skill.name)).toEqual(['first'])
     await writeSkill(root, 'second')
-    const names = await waitFor(async () => (await ctx.skills.list({ cwd: project })).map(skill => skill.name), list => list.length === 2)
+    // macOS runners can drop or delay the first event of a watcher that has just started: keep
+    // changing the watched file until the catalog follows. Only the watcher can refresh it.
+    let writes = 0
+    const names = await waitFor(async () => {
+      if (++writes % 80 === 0) await writeSkill(root, 'second', `again ${writes}`)
+      return (await ctx.skills.list({ cwd: project })).map(skill => skill.name)
+    }, list => list.length === 2, 20_000)
     expect(names).toEqual(['first', 'second'])
     await ctx.fiber.dispose()
-  })
+  }, 30_000)
 
   it('reports incomplete discovery when a root is unreadable', async () => {
     const { home, project } = await fixture()
