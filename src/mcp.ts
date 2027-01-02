@@ -17,7 +17,7 @@
 import { createHash } from 'node:crypto'
 import { loadReceipt, type LoadReceipt } from './load-receipt.ts'
 import { readSkillBytes } from './skill-input.ts'
-import { readBundle } from './skill-bundle.ts'
+import { isBundleSkillFile, readBundle } from './skill-bundle.ts'
 import type { BundleManifest } from './bundle-manifest.ts'
 import { createRequire } from 'node:module'
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server'
@@ -178,6 +178,11 @@ export function renderSkill(skill: Pick<OpenedSkill, 'name' | 'directory' | 'con
 export async function openSkill(skill: DiscoveredSkill, lenient: boolean, includeBundle = false): Promise<OpenedSkill | undefined> {
   let raw: string
   let bytes: Buffer
+  // A flat <name>.md skill shares its directory with other files. Refuse before
+  // reading any of them, so a neighbouring SKILL.md is never delivered as it.
+  if (includeBundle && !await isBundleSkillFile(skill.path, skill.directory)) {
+    throw new Error(`skill "${skill.name}": directory bundles require a SKILL.md skill directory; omit include_bundle and expected_bundle_sha256, and pin this skill file with expected_sha256`)
+  }
   const snapshot = includeBundle ? await readBundle(skill.directory) : undefined
   try {
     bytes = snapshot?.skillBytes ?? await readSkillBytes(skill.path)
